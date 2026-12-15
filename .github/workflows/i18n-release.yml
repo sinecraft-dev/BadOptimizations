@@ -1,27 +1,18 @@
-name: Build i18n Fabric JAR
+name: Build Maintained I18n Fabric JAR
 
 on:
   workflow_dispatch:
     inputs:
       source_ref:
-        description: "Branch, tag, or commit to build"
+        description: "Maintained branch to build"
         required: true
         default: "main"
-      release_tag:
-        description: "GitHub Release tag"
-        required: true
-        default: "i18n-zh-cn-26.4"
-      release_name:
-        description: "GitHub Release title"
-        required: true
-        default: "BadOptimizations I18n Build (MC 26.4 Fabric)"
 
 permissions:
-  contents: write
-  actions: read
+  contents: read
 
 concurrency:
-  group: i18n-release-${{ github.repository }}
+  group: i18n-build-${{ github.repository }}
   cancel-in-progress: false
 
 jobs:
@@ -52,7 +43,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git fetch --no-tags origin i18n/zh-cn-26.4
+          git fetch --no-tags --depth=1 origin src/26.1-4
           rm -rf versions/26.1-4
           mkdir -p versions/26.1-4
           git archive FETCH_HEAD | tar -x -C versions/26.1-4
@@ -65,7 +56,7 @@ jobs:
           chmod +x gradlew
           ./gradlew :assembleMonoJar --no-daemon --max-workers=2 --console=plain
 
-      - name: Collect release files
+      - name: Collect build files
         shell: bash
         run: |
           set -euo pipefail
@@ -98,20 +89,13 @@ jobs:
           Source commit: $(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)
           Build command: ./gradlew :assembleMonoJar --no-daemon --max-workers=2 --console=plain
           Workflow run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          Upstream project: https://github.com/imthosea/BadOptimizations
+          Fork source: https://github.com/sinecraft-dev/BadOptimizations
+          Unofficial localization build; not affiliated with or endorsed by the original author.
           EOF
-          cat > RELEASE_NOTES.md <<'EOF'
-          Unofficial Simplified Chinese localization build for **BadOptimizations** (Minecraft 26.4, Fabric).
-
-          - Fork source: https://github.com/sinecraft-dev/BadOptimizations/tree/main
-          - Upstream project: https://github.com/imthosea/BadOptimizations
-          - Built automatically by GitHub Actions from the checked-out source commit.
-          - This is an unofficial fork build and is not affiliated with or endorsed by the original author.
-          - If the upstream project accepts the corresponding localization PR, prefer the official release.
-
-          This build combines the `main` branch translation keys (`i18n/zh-cn-26.4-lang`, PR #160) with the `src/26.1-4` source localization commit (`i18n/zh-cn-26.4`, PR #161).
-
-          Attached `SHA256SUMS.txt` contains the SHA-256 checksums for every JAR in this release.
-          EOF
+          cat >> BUILD-INFO.txt <<'INFO'
+          This build combines the maintained `main` translation keys with the maintained `src/26.1-4` source branch from the same fork.
+          INFO
           ls -la
 
       - name: Upload workflow artifact
@@ -121,19 +105,3 @@ jobs:
           path: dist/
           if-no-files-found: error
           retention-days: 90
-
-      - name: Publish GitHub Release
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.release_tag }}
-          RELEASE_NAME: ${{ inputs.release_name }}
-        run: |
-          set -euo pipefail
-          SHA="$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)"
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/*.jar dist/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --clobber
-            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "$RELEASE_NAME" --notes-file dist/RELEASE_NOTES.md
-          else
-            gh release create "$TAG" dist/*.jar dist/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$SHA" --title "$RELEASE_NAME" --notes-file dist/RELEASE_NOTES.md
-          fi
