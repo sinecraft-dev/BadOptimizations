@@ -32,12 +32,15 @@ jobs:
       GRADLE_OPTS: "-Dorg.gradle.daemon=false -Xmx3g"
     steps:
       - name: Checkout source
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.source_ref }}
-          fetch-depth: 0
-          submodules: false
-          persist-credentials: false
+        shell: bash
+        env:
+          SOURCE_REF: ${{ inputs.source_ref }}
+        run: |
+          set -euo pipefail
+          git init
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --depth 1 origin "$SOURCE_REF"
+          git checkout --force FETCH_HEAD
 
       - name: Set up JDK 25
         uses: actions/setup-java@v4
